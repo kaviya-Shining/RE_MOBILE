@@ -1,0 +1,6 @@
+{
+  "name": "RE-MOBILE",
+  "description": "RE-MOBILE – Smart Reverse Logistics Platform for Electronic Waste Management. Return Your Phone. Restore Our Planet.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
