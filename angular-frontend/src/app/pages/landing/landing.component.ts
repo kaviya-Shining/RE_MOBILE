@@ -52,9 +52,9 @@ import { EnvironmentalImpactSummary } from '../../models/remobile.models';
             </div>
           </div>
           <div class="rm-card" style="background:#f8fafc;">
-            <div style="font-size:12px;color:#475569;font-weight:600;">Est. CO2 Avoided</div>
+            <div style="font-size:12px;color:#475569;font-weight:600;">Measured Recycled</div>
             <div style="font-size:28px;font-weight:700;margin-top:4px;">
-              {{ impact()?.measured_and_estimated?.co2_kg ?? 0 }} kg
+              {{ impact()?.measured_and_estimated?.recycled ?? 0 }}
             </div>
           </div>
         </div>
@@ -95,6 +95,44 @@ import { EnvironmentalImpactSummary } from '../../models/remobile.models';
           }
         </div>
       </section>
+      <section class="rm-card" style="margin-top:24px;background:#0f172a;color:#ffffff;border-color:#1e293b;">
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;margin-bottom:14px;">
+          <div>
+            <div style="font-size:12px;color:#34d399;font-weight:700;">ANIMATED ENVIRONMENTAL STORY</div>
+            <h2 style="margin:4px 0 0;font-size:20px;">Why E-Waste Harms Our Planet &amp; How RE-MOBILE Overcomes It</h2>
+          </div>
+          <button type="button" class="rm-btn-primary" (click)="nextScene()">
+            Next Scene ({{ activeScene() + 1 }}/4)
+          </button>
+        </div>
+
+        <div style="background:#020617;border:1px solid #334155;border-radius:10px;padding:24px;min-height:140px;">
+          <div style="font-size:12px;color:#34d399;font-family:monospace;margin-bottom:6px;">
+            {{ scenes[activeScene()].label }}
+          </div>
+          <h3 style="margin:0 0 8px;font-size:18px;color:#ffffff;">
+            {{ scenes[activeScene()].title }}
+          </h3>
+          <p style="margin:0;color:#cbd5e1;font-size:14px;line-height:1.6;">
+            {{ scenes[activeScene()].summary }}
+          </p>
+        </div>
+
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px;margin-top:14px;">
+          @for (sc of scenes; track sc.label; let idx = $index) {
+            <button
+              type="button"
+              (click)="activeScene.set(idx)"
+              [style.border-color]="activeScene() === idx ? '#10b981' : '#334155'"
+              [style.background]="activeScene() === idx ? '#064e3b' : '#1e293b'"
+              style="padding:10px;border-radius:8px;border:1px solid #334155;color:#ffffff;text-align:left;cursor:pointer;"
+            >
+              <div style="font-size:11px;color:#6ee7b7;font-family:monospace;">{{ sc.label }}</div>
+              <div style="font-size:12px;font-weight:600;margin-top:4px;">{{ sc.short }}</div>
+            </button>
+          }
+        </div>
+      </section>
     </div>
   `,
 })
@@ -102,11 +140,47 @@ export class LandingComponent implements OnInit {
   private readonly api = inject(RemobileApiService);
   readonly impact = signal<EnvironmentalImpactSummary | null>(null);
   readonly supportedBrands = ['Samsung', 'Apple', 'Xiaomi', 'Vivo', 'Oppo', 'OnePlus', 'Realme'];
+  readonly activeScene = signal(0);
+
+  readonly scenes = [
+    {
+      label: '01. E-WASTE BUILDUP',
+      short: 'Idle Phones & Scrap Piles',
+      title: 'Millions of retired phones sit idle or enter landfills',
+      summary:
+        'Unused smartphones trap recoverable copper, cobalt, gold, and lithium while aging batteries deteriorate.',
+    },
+    {
+      label: '02. ENVIRONMENTAL DAMAGE',
+      short: 'Soil, Water & Air Harm',
+      title: 'Cracked batteries & open burning contaminate ecosystems',
+      summary:
+        'Heavy metals (lead, cadmium, mercury) leach into topsoil and groundwater aquifers, while informal burning releases toxic fumes.',
+    },
+    {
+      label: '03. RE-MOBILE PICKUP',
+      short: 'Doorstep Reverse Logistics',
+      title: 'Factory reset, 4-digit Pickup PIN & tracked courier pickup',
+      summary:
+        'Customers schedule doorstep pickup slots, verify QR/PIN handover, and follow every stop to the manufacturer hub.',
+    },
+    {
+      label: '04. CLEAN RECOVERY',
+      short: 'Refurbish & Certified Recycle',
+      title: 'Second-life refurbishment & zero-landfill material recovery',
+      summary:
+        'Working phones are refurbished and damaged units undergo authorized mineral recovery with a downloadable Recycling Certificate.',
+    },
+  ];
 
   ngOnInit(): void {
     this.api.getEnvironmentalImpact().subscribe({
       next: (data) => this.impact.set(data),
       error: () => this.impact.set(null),
     });
+  }
+
+  nextScene(): void {
+    this.activeScene.update((s) => (s + 1) % this.scenes.length);
   }
 }

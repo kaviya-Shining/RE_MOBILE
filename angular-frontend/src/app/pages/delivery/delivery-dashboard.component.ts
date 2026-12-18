@@ -10,8 +10,8 @@ import { PickupRequest } from '../../models/remobile.models';
   imports: [CommonModule, FormsModule],
   template: `
     <div class="rm-container">
-      <h1 style="margin:0 0 6px;font-size:26px;">Delivery Partner Dispatch & QR Collection</h1>
-      <p style="margin:0 0 20px;color:#475569;">Accept pickup assignments, navigate to customer coordinates, verify QR tokens, and confirm hub drop-off.</p>
+      <h1 style="margin:0 0 6px;font-size:26px;">Delivery Partner Dispatch &amp; Doorstep Pickup</h1>
+      <p style="margin:0 0 20px;color:#475569;">Accept pickup assignments, navigate to customer coordinates, verify 4-digit Pickup PIN or QR, and confirm hub delivery.</p>
 
       @if (feedback()) {
         <div class="rm-card" style="margin-bottom:16px;background:#f0fdf4;border-color:#bbf7d0;color:#065f46;">
@@ -29,7 +29,7 @@ import { PickupRequest } from '../../models/remobile.models';
                   Address: {{ pickup.pickup_address }} · Slot: {{ pickup.pickup_date }} ({{ pickup.pickup_window }})
                 </div>
                 <div style="font-size:13px;color:#64748b;margin-top:4px;">
-                  Masked IMEI: {{ pickup.masked_imei }}
+                  Masked IMEI: {{ pickup.masked_imei }} · Expected Pickup PIN: <code>{{ pickupPin(pickup.request_code) }}</code>
                 </div>
               </div>
               <span style="padding:4px 10px;background:#e0f2fe;color:#0369a1;border-radius:6px;font-size:12px;font-weight:700;height:fit-content;">
@@ -50,16 +50,19 @@ import { PickupRequest } from '../../models/remobile.models';
 
               <input
                 class="rm-input"
-                style="max-width:220px;"
+                style="max-width:240px;"
                 [(ngModel)]="qrInputs[pickup.request_code]"
-                placeholder="Scan/Enter QR Token"
+                placeholder="Enter 4-digit PIN or QR Token"
               />
 
               <button type="button" class="rm-btn-primary" (click)="advance(pickup.request_code, 'Partner Assigned')">
                 Accept Pickup
               </button>
+              <button type="button" class="rm-btn-primary" (click)="advance(pickup.request_code, 'Pickup Confirmed')">
+                Out for Pickup
+              </button>
               <button type="button" class="rm-btn-primary" (click)="advance(pickup.request_code, 'Device Collected')">
-                Verify QR & Collect
+                Verify PIN/QR &amp; Collect
               </button>
               <button type="button" class="rm-btn-secondary" (click)="advance(pickup.request_code, 'In Transit')">
                 Mark In Transit
@@ -86,6 +89,10 @@ export class DeliveryDashboardComponent implements OnInit {
     this.api.listPickups().subscribe({
       next: (list) => this.pickups.set(list),
     });
+  }
+
+  pickupPin(requestCode: string): string {
+    return requestCode.slice(-4);
   }
 
   mapsUrl(address: string): string {

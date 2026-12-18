@@ -2,7 +2,6 @@ import React, { useMemo, useState } from "react";
 import {
   Award,
   Bell,
-  Calendar,
   CheckCircle2,
   Download,
   Gift,
@@ -10,9 +9,8 @@ import {
   Lock,
   LogIn,
   LogOut,
-  MapPin,
   Plus,
-  ShieldCheck,
+  Search,
   Smartphone,
   Sparkles,
   Trash2,
@@ -25,9 +23,9 @@ import { SAMPLE_DEVICE_IMAGES, SUPPORTED_OEM_LIST } from "../../data/seedData";
 import { fileToCompressedDataUrl } from "../../utils/imageUtils";
 import {
   DeviceThumbnail,
-  QRCodeBadge,
   StatusIndicator,
 } from "../StatusIndicator";
+import { OrderTrackingView, getPickupPin } from "../OrderTrackingView";
 import type { DeviceCondition, ReturnRequest } from "../../types/remobile";
 
 type CustomerTab =
@@ -35,23 +33,6 @@ type CustomerTab =
   | "track-returns"
   | "rewards"
   | "profile";
-
-const TRACKING_STAGES = [
-  "Pickup Requested",
-  "Partner Assigned",
-  "Pickup Confirmed",
-  "Device Collected",
-  "In Transit",
-  "Received at Collection Centre",
-  "Under Inspection",
-  "Refurbishment / Recycling",
-  "Completed",
-];
-
-function getStageIndex(req: ReturnRequest): number {
-  const idx = TRACKING_STAGES.indexOf(req.status);
-  return idx >= 0 ? idx : 0;
-}
 
 function downloadCertificateHtml(req: ReturnRequest) {
   const html = `<!doctype html>
@@ -83,7 +64,6 @@ function downloadCertificateHtml(req: ReturnRequest) {
       <tr><td class="label">Authorized Recycler</td><td>${req.assignedRecyclerName || "Certified Partner Facility"}</td></tr>
       <tr><td class="label">Manufacturer Hub</td><td>${req.manufacturerName}</td></tr>
       <tr><td class="label">Est. E-Waste Diverted</td><td>${req.ewasteDivertedGrams} grams</td></tr>
-      <tr><td class="label">Est. CO2e Avoided</td><td>${req.carbonSavedKg.toFixed(1)} kg CO2e</td></tr>
     </table>
     <div class="footer">
       Data erasure attested by customer prior to collection. Processing verified through RE-MOBILE chain of custody.
@@ -106,6 +86,7 @@ export function CustomerDashboard() {
   const {
     activeCustomer,
     customers,
+    partners,
     manufacturers,
     returns,
     rewardTransactions,
@@ -117,10 +98,13 @@ export function CustomerDashboard() {
     createReturnRequest,
     redeemReward,
     markNotificationRead,
+    advanceReturnDemoStep,
     setActiveView,
   } = useReMobile();
 
-  const [tab, setTab] = useState<CustomerTab>("register-device");
+  const [tab, setTab] = useState<CustomerTab>("track-returns");
+  const [returnSearch, setReturnSearch] = useState("");
+  const [returnFilter, setReturnFilter] = useState<"all" | "active" | "completed">("all");
   const [authMode, setAuthMode] = useState<"login" | "register" | "forgot">(
     "login"
   );
@@ -196,7 +180,6 @@ export function CustomerDashboard() {
 
   const ecoContribution = useMemo(() => {
     return {
-      totalCo2: customerReturns.reduce((s, r) => s + r.carbonSavedKg, 0),
       totalGrams: customerReturns.reduce(
         (s, r) => s + r.ewasteDivertedGrams,
         0
@@ -206,10 +189,33 @@ export function CustomerDashboard() {
     };
   }, [customerReturns]);
 
+  const filteredCustomerReturns = useMemo(() => {
+    const q = returnSearch.trim().toLowerCase();
+    return customerReturns.filter((r) => {
+      if (returnFilter === "active" && (r.status === "Completed" || r.status === "Request Rejected")) {
+        return false;
+      }
+      if (returnFilter === "completed" && r.status !== "Completed") {
+        return false;
+      }
+      if (!q) return true;
+      return (
+        r.id.toLowerCase().includes(q) ||
+        r.brand.toLowerCase().includes(q) ||
+        r.model.toLowerCase().includes(q)
+      );
+    });
+  }, [customerReturns, returnFilter, returnSearch]);
+
   const activeTrackedReturn =
-    customerReturns.find((r) => r.id === selectedReturnId) ??
+    filteredCustomerReturns.find((r) => r.id === selectedReturnId) ??
+    filteredCustomerReturns[0] ??
     customerReturns[0] ??
     null;
+
+  const activeTrackedPartner = partners.find(
+    (p) => p.id === activeTrackedReturn?.assignedPartnerId
+  );
 
   const handleLogin = (e: React.FormEvent) => {
     e.preventDefault();
@@ -519,9 +525,9 @@ export function CustomerDashboard() {
             </p>
           </div>
           <div>
-            <p className="text-xs text-slate-500">Est. CO₂e Avoided</p>
+            <p className="text-xs text-slate-500">Devices Returned</p>
             <p className="text-xl font-semibold text-slate-900 font-mono tabular-nums">
-              {ecoContribution.totalCo2.toFixed(1)} kg
+              {customerReturns.length}
             </p>
           </div>
           <button
@@ -855,7 +861,7 @@ export function CustomerDashboard() {
               </select>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div className="space-y-4">
               <div>
                 <label className="block text-xs font-medium text-slate-700 mb-1.5">
                   Pickup Date
@@ -868,19 +874,37 @@ export function CustomerDashboard() {
                   className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
                 />
               </div>
+
               <div>
                 <label className="block text-xs font-medium text-slate-700 mb-1.5">
-                  Time Window
+                  Choose Doorstep Pickup Slot
                 </label>
-                <select
-                  value={pickupWindow}
-                  onChange={(e) => setPickupWindow(e.target.value)}
-                  className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-lg"
-                >
-                  <option value="09:00–12:00">09:00–12:00</option>
-                  <option value="13:00–16:00">13:00–16:00</option>
-                  <option value="17:00–20:00">17:00–20:00</option>
-                </select>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                  {[
+                    { slot: "09:00–12:00", label: "Morning", sub: "09 AM – 12 PM" },
+                    { slot: "13:00–16:00", label: "Afternoon", sub: "01 PM – 04 PM" },
+                    { slot: "17:00–20:00", label: "Evening", sub: "05 PM – 08 PM" },
+                  ].map((item) => {
+                    const selected = pickupWindow === item.slot;
+                    return (
+                      <button
+                        key={item.slot}
+                        type="button"
+                        onClick={() => setPickupWindow(item.slot)}
+                        className={`p-2.5 text-left rounded-lg border transition-colors ${
+                          selected
+                            ? "bg-emerald-50 border-emerald-600 text-emerald-900"
+                            : "bg-white border-slate-200 text-slate-700 hover:bg-slate-50"
+                        }`}
+                      >
+                        <p className="text-xs font-semibold">{item.label}</p>
+                        <p className="text-[11px] font-mono tabular-nums text-slate-500 mt-0.5">
+                          {item.sub}
+                        </p>
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
             </div>
 
@@ -960,207 +984,114 @@ export function CustomerDashboard() {
         </form>
       )}
 
-      {/* TAB 2: Track Returned Phones (9 Stages + QR + Certificate) */}
+      {/* TAB 2: Amazon / Flipkart-Style Return & Pickup Tracking */}
       {tab === "track-returns" && (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-          <div className="lg:col-span-5 bg-white border border-slate-200 rounded-xl divide-y divide-slate-100">
-            <div className="p-4 flex items-center justify-between">
-              <h3 className="text-sm font-semibold text-slate-900">
-                Return History &amp; Active Pickups
-              </h3>
-              <span className="text-xs font-mono text-slate-500 tabular-nums">
-                {customerReturns.length} total
-              </span>
+          <div className="lg:col-span-4 bg-white border border-slate-200 rounded-xl overflow-hidden">
+            <div className="p-4 border-b border-slate-200 space-y-3">
+              <div className="flex items-center justify-between">
+                <h3 className="text-sm font-semibold text-slate-900">
+                  Your Returns &amp; Pickups
+                </h3>
+                <span className="text-xs font-mono text-slate-500 tabular-nums">
+                  {filteredCustomerReturns.length} shown
+                </span>
+              </div>
+
+              <div className="relative">
+                <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  value={returnSearch}
+                  onChange={(e) => setReturnSearch(e.target.value)}
+                  placeholder="Search Return ID or phone model..."
+                  className="w-full pl-8 pr-3 py-1.5 text-xs border border-slate-300 rounded-lg"
+                />
+              </div>
+
+              <div className="grid grid-cols-3 gap-1 p-1 bg-slate-100 rounded-lg">
+                {(
+                  [
+                    { id: "all", label: "All" },
+                    { id: "active", label: "In Progress" },
+                    { id: "completed", label: "Completed" },
+                  ] as const
+                ).map((f) => (
+                  <button
+                    key={f.id}
+                    type="button"
+                    onClick={() => setReturnFilter(f.id)}
+                    className={`py-1 text-xs font-medium rounded-md transition-colors ${
+                      returnFilter === f.id
+                        ? "bg-white text-slate-900 shadow-sm"
+                        : "text-slate-600 hover:text-slate-900"
+                    }`}
+                  >
+                    {f.label}
+                  </button>
+                ))}
+              </div>
             </div>
 
-            {customerReturns.length === 0 ? (
-              <div className="p-8 text-center">
-                <Smartphone className="w-8 h-8 text-slate-300 mx-auto mb-2" />
-                <p className="text-sm text-slate-600">
-                  No phones registered yet.
-                </p>
-              </div>
-            ) : (
-              customerReturns.map((req) => (
-                <button
-                  key={req.id}
-                  type="button"
-                  onClick={() => setSelectedReturnId(req.id)}
-                  className={`w-full text-left p-4 flex items-start gap-3 transition-colors ${
-                    activeTrackedReturn?.id === req.id
-                      ? "bg-emerald-50/60"
-                      : "hover:bg-slate-50"
-                  }`}
-                >
-                  <DeviceThumbnail
-                    src={req.images[0]}
-                    alt={`${req.brand} ${req.model}`}
-                  />
-                  <div className="min-w-0 flex-1 space-y-1">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-sm font-semibold text-slate-900 truncate">
-                        {req.brand} {req.model}
-                      </span>
-                      <span className="text-xs font-mono text-slate-500 shrink-0">
-                        {req.id}
-                      </span>
+            <div className="divide-y divide-slate-100">
+              {filteredCustomerReturns.length === 0 ? (
+                <div className="p-8 text-center">
+                  <Smartphone className="w-8 h-8 text-slate-300 mx-auto mb-2" />
+                  <p className="text-sm text-slate-600">
+                    No matching return orders found.
+                  </p>
+                </div>
+              ) : (
+                filteredCustomerReturns.map((req) => (
+                  <button
+                    key={req.id}
+                    type="button"
+                    onClick={() => setSelectedReturnId(req.id)}
+                    className={`w-full text-left p-4 flex items-start gap-3 transition-colors ${
+                      activeTrackedReturn?.id === req.id
+                        ? "bg-emerald-50/70"
+                        : "hover:bg-slate-50"
+                    }`}
+                  >
+                    <DeviceThumbnail
+                      src={req.images[0]}
+                      alt={`${req.brand} ${req.model}`}
+                    />
+                    <div className="min-w-0 flex-1 space-y-1">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-sm font-semibold text-slate-900 truncate">
+                          {req.brand} {req.model}
+                        </span>
+                        <span className="text-[11px] font-mono text-slate-500 shrink-0 tabular-nums">
+                          PIN {getPickupPin(req)}
+                        </span>
+                      </div>
+                      <p className="text-xs text-slate-500 truncate font-mono">
+                        {req.id} · {req.pickupDate}
+                      </p>
+                      <StatusIndicator status={req.status} />
                     </div>
-                    <p className="text-xs text-slate-500 truncate">
-                      IMEI ••••{req.imeiLast4} · {req.declaredCondition} ·{" "}
-                      {req.deviceAgeMonths} mos
-                    </p>
-                    <StatusIndicator status={req.status} />
-                  </div>
-                </button>
-              ))
-            )}
+                  </button>
+                ))
+              )}
+            </div>
           </div>
 
-          <div className="lg:col-span-7 bg-white border border-slate-200 rounded-xl p-6">
+          <div className="lg:col-span-8">
             {activeTrackedReturn ? (
-              <div className="space-y-6">
-                <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4 pb-5 border-b border-slate-200">
-                  <div className="flex items-start gap-4">
-                    <QRCodeBadge value={activeTrackedReturn.qrToken} size={88} />
-                    <div>
-                      <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500 font-mono">
-                        <span>{activeTrackedReturn.id}</span>
-                        <span>·</span>
-                        <span>IMEI ••••{activeTrackedReturn.imeiLast4}</span>
-                        <span>·</span>
-                        <span>QR {activeTrackedReturn.qrToken}</span>
-                      </div>
-                      <h3 className="text-lg font-semibold text-slate-900 mt-1">
-                        {activeTrackedReturn.brand} {activeTrackedReturn.model} (
-                        {activeTrackedReturn.storageGb} GB)
-                      </h3>
-                      <div className="mt-1.5">
-                        <StatusIndicator status={activeTrackedReturn.status} />
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className="flex flex-col items-start sm:items-end gap-2">
-                    <p className="text-sm font-semibold text-emerald-700 font-mono tabular-nums">
-                      {activeTrackedReturn.pointsCredited
-                        ? `+${activeTrackedReturn.awardedPoints} pts Credited`
-                        : `~${activeTrackedReturn.estimatedRewardPoints} pts Est.`}
-                    </p>
-                    {activeTrackedReturn.status === "Completed" && (
-                      <button
-                        type="button"
-                        onClick={() =>
-                          downloadCertificateHtml(activeTrackedReturn)
-                        }
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-white bg-emerald-700 hover:bg-emerald-800 rounded-lg whitespace-nowrap"
-                      >
-                        <Download className="w-3.5 h-3.5" />
-                        <span>Download Certificate</span>
-                      </button>
-                    )}
-                  </div>
-                </div>
-
-                {/* 9-Stage Progress */}
-                <div>
-                  <h4 className="text-xs font-semibold text-slate-700 mb-3">
-                    9-Stage Timestamped Reverse Logistics Progress
-                  </h4>
-                  <div className="grid grid-cols-3 sm:grid-cols-9 gap-1.5">
-                    {TRACKING_STAGES.map((stage, index) => {
-                      const currentIdx = getStageIndex(activeTrackedReturn);
-                      const completed =
-                        activeTrackedReturn.status !== "Request Rejected" &&
-                        index <= currentIdx;
-                      return (
-                        <div key={stage} className="space-y-1">
-                          <div
-                            className={`h-1.5 rounded-full ${
-                              activeTrackedReturn.status === "Request Rejected"
-                                ? "bg-rose-300"
-                                : completed
-                                ? "bg-emerald-600"
-                                : "bg-slate-200"
-                            }`}
-                          />
-                          <p
-                            className={`text-[10px] leading-tight ${
-                              completed
-                                ? "font-medium text-slate-900"
-                                : "text-slate-400"
-                            }`}
-                          >
-                            {stage}
-                          </p>
-                        </div>
-                      );
-                    })}
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 py-4 border-y border-slate-100 text-xs">
-                  <div>
-                    <span className="text-slate-500 flex items-center gap-1">
-                      <Calendar className="w-3.5 h-3.5" /> Pickup Schedule
-                    </span>
-                    <p className="font-medium text-slate-900 font-mono mt-1">
-                      {activeTrackedReturn.pickupDate} ·{" "}
-                      {activeTrackedReturn.pickupWindow}
-                    </p>
-                  </div>
-                  <div>
-                    <span className="text-slate-500 flex items-center gap-1">
-                      <MapPin className="w-3.5 h-3.5" /> Collection Hub
-                    </span>
-                    <p className="font-medium text-slate-900 mt-1">
-                      {activeTrackedReturn.assignedCollectionCentre}
-                    </p>
-                  </div>
-                  <div>
-                    <span className="text-slate-500 flex items-center gap-1">
-                      <ShieldCheck className="w-3.5 h-3.5" /> Data Wipe Status
-                    </span>
-                    <p className="font-medium text-emerald-700 mt-1">
-                      {activeTrackedReturn.dataWipedConfirmed
-                        ? "Customer Attested"
-                        : "Pending"}
-                    </p>
-                  </div>
-                </div>
-
-                <div>
-                  <h4 className="text-xs font-semibold text-slate-700 mb-3">
-                    Chain-of-Custody Audit Log
-                  </h4>
-                  <div className="space-y-3">
-                    {[...activeTrackedReturn.timeline]
-                      .reverse()
-                      .map((ev, idx) => (
-                        <div
-                          key={idx}
-                          className="flex items-start gap-3 text-xs"
-                        >
-                          <span className="font-mono text-slate-400 tabular-nums shrink-0 pt-0.5">
-                            {ev.timestamp}
-                          </span>
-                          <div>
-                            <p className="font-medium text-slate-900">
-                              {ev.stage} ·{" "}
-                              <span className="text-slate-500 font-normal">
-                                {ev.actor}
-                              </span>
-                            </p>
-                            <p className="text-slate-600 mt-0.5">{ev.note}</p>
-                          </div>
-                        </div>
-                      ))}
-                  </div>
-                </div>
-              </div>
+              <OrderTrackingView
+                request={activeTrackedReturn}
+                partner={activeTrackedPartner}
+                onDownloadCertificate={downloadCertificateHtml}
+                onSimulateNextStep={advanceReturnDemoStep}
+                showAdvanceControl
+              />
             ) : (
-              <p className="text-sm text-slate-500">
-                Select a return request to view QR code and tracking timeline.
-              </p>
+              <div className="bg-white border border-slate-200 rounded-xl p-8 text-center">
+                <p className="text-sm text-slate-500">
+                  Select a return request to view live tracking milestones and Pickup PIN.
+                </p>
+              </div>
             )}
           </div>
         </div>

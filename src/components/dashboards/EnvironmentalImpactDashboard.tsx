@@ -29,7 +29,6 @@ export function EnvironmentalImpactDashboard() {
 
     const totalEwasteKg =
       returns.reduce((acc, r) => acc + r.ewasteDivertedGrams, 0) / 1000;
-    const totalCo2Kg = returns.reduce((acc, r) => acc + r.carbonSavedKg, 0);
 
     const byManufacturer = manufacturers.map((m) => {
       const mReturns = returns.filter((r) => r.manufacturerId === m.id);
@@ -46,7 +45,7 @@ export function EnvironmentalImpactDashboard() {
             r.processingOutcome === "Responsible Recycling" ||
             r.processingOutcome === "Component Recovery"
         ).length,
-        estCo2: mReturns.reduce((s, r) => s + r.carbonSavedKg, 0),
+        ewasteGrams: mReturns.reduce((s, r) => s + r.ewasteDivertedGrams, 0),
       };
     });
 
@@ -55,7 +54,6 @@ export function EnvironmentalImpactDashboard() {
       refurbished,
       recycled,
       totalEwasteKg,
-      totalCo2Kg,
       byManufacturer,
     };
   }, [returns, manufacturers]);
@@ -75,13 +73,13 @@ export function EnvironmentalImpactDashboard() {
           <Info className="w-4 h-4 text-slate-500 shrink-0" />
           <span>
             Distinguishes <strong>Measured</strong> platform intake from{" "}
-            <strong>Estimated</strong> lifecycle displacement.
+            <strong>Estimated</strong> material recovery weights.
           </span>
         </div>
       </div>
 
       {/* Measured vs Estimated KPIs */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <div className="bg-white border border-slate-200 rounded-xl p-5">
           <p className="text-xs text-slate-500">Measured · Collected</p>
           <p className="text-2xl font-semibold font-mono text-slate-900 tabular-nums mt-1">
@@ -114,15 +112,6 @@ export function EnvironmentalImpactDashboard() {
             Based on model dry mass
           </p>
         </div>
-        <div className="bg-white border border-slate-200 rounded-xl p-5">
-          <p className="text-xs text-slate-500">Estimated · CO₂e Avoided</p>
-          <p className="text-2xl font-semibold font-mono text-emerald-700 tabular-nums mt-1">
-            {metrics.totalCo2Kg.toFixed(1)} kg
-          </p>
-          <p className="text-[11px] text-slate-500 mt-1">
-            Lifecycle displacement model
-          </p>
-        </div>
       </div>
 
       {/* Monthly Contribution Chart + Recovered Components */}
@@ -131,24 +120,24 @@ export function EnvironmentalImpactDashboard() {
           <div className="flex items-center justify-between">
             <h3 className="text-base font-semibold text-slate-900 flex items-center gap-2">
               <Leaf className="w-4 h-4 text-emerald-700" />
-              <span>Monthly Environmental Contribution (Estimated kg CO₂e)</span>
+              <span>Monthly Phones Diverted from Landfill (Units)</span>
             </h3>
           </div>
           <svg
             viewBox="0 0 600 220"
             className="w-full h-56"
             role="img"
-            aria-label="Monthly CO2e avoidance bar chart"
+            aria-label="Monthly devices diverted bar chart"
           >
             {[
-              { m: "Jul", v: 185 },
-              { m: "Aug", v: 260 },
-              { m: "Sep", v: 340 },
-              { m: "Oct", v: 410 },
-              { m: "Nov", v: 495 },
-              { m: "Dec", v: Math.round(metrics.totalCo2Kg + 310) },
+              { m: "Jul", v: 18 },
+              { m: "Aug", v: 26 },
+              { m: "Sep", v: 34 },
+              { m: "Oct", v: 41 },
+              { m: "Nov", v: 49 },
+              { m: "Dec", v: Math.max(12, returns.length + 32) },
             ].map((b, i) => {
-              const h = Math.min(150, Math.round((b.v / 650) * 150));
+              const h = Math.min(150, Math.round((b.v / 60) * 150));
               const x = 44 + i * 90;
               const y = 175 - h;
               return (
@@ -167,7 +156,7 @@ export function EnvironmentalImpactDashboard() {
                     textAnchor="middle"
                     className="fill-slate-700 text-[11px] font-mono"
                   >
-                    {b.v}kg
+                    {b.v}
                   </text>
                   <text
                     x={x + 21}
@@ -227,9 +216,8 @@ export function EnvironmentalImpactDashboard() {
               <ShieldCheck className="w-3.5 h-3.5 text-emerald-700" />
               Calculation Basis
             </p>
-            Refurbished devices are credited ~55–62 kg CO₂e avoided manufacturing
-            emissions; recycled devices credit ~29 kg CO₂e via closed-loop
-            material displacement.
+            Recovered copper, cobalt, and gold figures are computed from
+            registered device dry mass and authorized facility processing logs.
           </div>
         </div>
       </div>
@@ -250,7 +238,7 @@ export function EnvironmentalImpactDashboard() {
                 <th className="py-3 px-4 text-right">Measured Returns</th>
                 <th className="py-3 px-4 text-right">Refurbished</th>
                 <th className="py-3 px-4 text-right">Recycled</th>
-                <th className="py-3 px-4 text-right">Est. CO₂e Avoided</th>
+                <th className="py-3 px-4 text-right">E-Waste Diverted</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 text-xs">
@@ -270,7 +258,7 @@ export function EnvironmentalImpactDashboard() {
                     {row.recycled}
                   </td>
                   <td className="py-3 px-4 text-right font-mono tabular-nums font-semibold text-emerald-700">
-                    {row.estCo2.toFixed(1)} kg
+                    {(row.ewasteGrams / 1000).toFixed(2)} kg
                   </td>
                 </tr>
               ))}

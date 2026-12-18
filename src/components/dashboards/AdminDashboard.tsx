@@ -82,7 +82,6 @@ export function AdminDashboard() {
       refurbished,
       recycled,
       byMfg,
-      totalCo2: returns.reduce((s, r) => s + r.carbonSavedKg, 0),
     };
   }, [returns, manufacturers]);
 
@@ -339,7 +338,7 @@ export function AdminDashboard() {
                   <th className="py-3 px-4">Customer</th>
                   <th className="py-3 px-4">Courier</th>
                   <th className="py-3 px-4">Status</th>
-                  <th className="py-3 px-4 text-right">Est. CO₂e</th>
+                  <th className="py-3 px-4 text-right">Outcome</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 text-xs">
@@ -378,8 +377,8 @@ export function AdminDashboard() {
                     <td className="py-3 px-4">
                       <StatusIndicator status={req.status} />
                     </td>
-                    <td className="py-3 px-4 text-right font-mono tabular-nums text-emerald-700">
-                      {req.carbonSavedKg.toFixed(1)} kg
+                    <td className="py-3 px-4 text-right text-slate-700">
+                      {req.processingOutcome}
                     </td>
                   </tr>
                 ))}

@@ -17,6 +17,7 @@ import {
 } from "lucide-react";
 import { useReMobile } from "../context/ReMobileContext";
 import { SAMPLE_DEVICE_IMAGES, SUPPORTED_OEM_LIST } from "../data/seedData";
+import { EwasteExplainerVideo } from "./EwasteExplainerVideo";
 import type { WorkspaceView } from "../types/remobile";
 
 const FAQS = [
@@ -65,7 +66,6 @@ export function LandingPage() {
         r.processingOutcome === "Responsible Recycling" ||
         r.processingOutcome === "Component Recovery"
     ).length;
-    const estimatedCarbon = returns.reduce((s, r) => s + r.carbonSavedKg, 0);
     const estimatedEwasteKg =
       returns.reduce((s, r) => s + r.ewasteDivertedGrams, 0) / 1000;
 
@@ -73,7 +73,6 @@ export function LandingPage() {
       collected,
       refurbished,
       recycled,
-      estimatedCarbon,
       estimatedEwasteKg,
     };
   }, [returns]);
@@ -261,13 +260,17 @@ export function LandingPage() {
             </div>
             <div className="p-5 rounded-lg bg-slate-800/80 border border-slate-700">
               <p className="text-2xl font-semibold font-mono text-emerald-400 tabular-nums">
-                ~55 kg
+                80%+
               </p>
               <p className="text-xs text-slate-300 mt-1">
-                Estimated CO₂e footprint saved per refurbished handset
+                Smartphone mass recoverable through formal recycling &amp; refurbishment
               </p>
             </div>
           </div>
+        </div>
+
+        <div className="mt-8">
+          <EwasteExplainerVideo onStartReturn={() => openRolePortal("customer")} />
         </div>
       </section>
 
@@ -505,7 +508,7 @@ export function LandingPage() {
             </button>
           </div>
 
-          <div className="grid grid-cols-2 lg:grid-cols-5 gap-4">
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
             <div className="p-5 rounded-xl bg-slate-800 border border-slate-700">
               <p className="text-xs text-slate-400">Measured Phones Collected</p>
               <p className="text-2xl font-semibold font-mono text-white tabular-nums mt-1">
@@ -530,12 +533,6 @@ export function LandingPage() {
                 {liveMetrics.estimatedEwasteKg.toFixed(2)} kg
               </p>
             </div>
-            <div className="p-5 rounded-xl bg-slate-800 border border-slate-700">
-              <p className="text-xs text-slate-400">Est. CO₂e Avoided</p>
-              <p className="text-2xl font-semibold font-mono text-emerald-400 tabular-nums mt-1">
-                {liveMetrics.estimatedCarbon.toFixed(1)} kg
-              </p>
-            </div>
           </div>
 
           <div className="pt-6 border-t border-slate-800 grid grid-cols-1 md:grid-cols-2 gap-6 text-sm text-slate-300">
@@ -548,9 +545,8 @@ export function LandingPage() {
             </p>
             <p className="text-xs text-slate-400">
               Reporting Transparency: Device intake counts reflect measured
-              platform records; e-waste diversion weights and CO₂e avoidance
-              figures are lifecycle estimates based on standardized handset mass
-              and refurbishment displacement factors.
+              platform records; e-waste diversion weights are estimated from
+              standardized handset dry mass and recovery logs.
             </p>
           </div>
         </div>

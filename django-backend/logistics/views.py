@@ -140,8 +140,9 @@ def partner_update_status(request, request_code: str):
     next_status = request.data.get("status")
     qr_token = request.data.get("qr_token", "")
 
-    if next_status == "Device Collected" and qr_token != pickup.device.qr_token:
-        return Response({"error": "QR verification token mismatch."}, status=status.HTTP_400_BAD_REQUEST)
+    pickup_pin = pickup.request_code[-4:]
+    if next_status == "Device Collected" and qr_token not in (pickup.device.qr_token, pickup_pin):
+        return Response({"error": "QR token or 4-digit Pickup PIN mismatch."}, status=status.HTTP_400_BAD_REQUEST)
 
     pickup.current_status = next_status
     pickup.save(update_fields=["current_status"])

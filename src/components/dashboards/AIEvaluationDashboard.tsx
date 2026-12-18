@@ -310,7 +310,7 @@ export function AIEvaluationDashboard() {
 
           {result && !loading && (
             <div className="space-y-6">
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 p-4 rounded-xl bg-slate-50 border border-slate-200">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 p-4 rounded-xl bg-slate-50 border border-slate-200">
                 <div>
                   <p className="text-xs text-slate-500">Preliminary Condition</p>
                   <p className="text-base font-semibold text-slate-900 mt-0.5">
@@ -327,12 +327,6 @@ export function AIEvaluationDashboard() {
                   <p className="text-xs text-slate-500">Est. Reward</p>
                   <p className="text-base font-semibold text-slate-900 font-mono tabular-nums mt-0.5">
                     {result.estimatedRewardPoints} pts
-                  </p>
-                </div>
-                <div>
-                  <p className="text-xs text-slate-500">Est. CO₂e Saved</p>
-                  <p className="text-base font-semibold text-emerald-700 font-mono tabular-nums mt-0.5">
-                    {result.estimatedCarbonSavedKg.toFixed(1)} kg
                   </p>
                 </div>
               </div>

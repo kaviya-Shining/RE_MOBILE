@@ -162,6 +162,7 @@ interface ReMobileContextValue {
     description: string;
   }) => void;
   resolveComplaint: (id: string, resolutionNote: string) => void;
+  advanceReturnDemoStep: (returnId: string) => void;
   resetDemoData: () => void;
 }
 
@@ -502,13 +503,15 @@ export function ReMobileProvider({ children }: { children: React.ReactNode }) {
     const target = state.returns.find((r) => r.id === returnId);
     if (!target) return { ok: false, message: "Return request not found." };
 
+    const pickupPin = target.id.replace(/\D/g, "").slice(-4).padStart(4, "0");
     if (
       nextStatus === "Device Collected" &&
-      qrInput.trim() !== target.qrToken
+      qrInput.trim() !== target.qrToken &&
+      qrInput.trim() !== pickupPin
     ) {
       return {
         ok: false,
-        message: `QR token mismatch. Expected ${target.qrToken}.`,
+        message: `QR token or Pickup PIN mismatch. Expected ${target.qrToken} or PIN ${pickupPin}.`,
       };
     }
 
@@ -958,6 +961,120 @@ export function ReMobileProvider({ children }: { children: React.ReactNode }) {
     }));
   };
 
+  const advanceReturnDemoStep = (returnId: string) => {
+    const stageOrder: ReturnStatus[] = [
+      "Pickup Requested",
+      "Partner Assigned",
+      "Pickup Confirmed",
+      "Device Collected",
+      "In Transit",
+      "Received at Collection Centre",
+      "Under Inspection",
+      "Refurbishment / Recycling",
+      "Completed",
+    ];
+    const ts = nowTimestamp();
+    setState((prev) => {
+      const target = prev.returns.find((r) => r.id === returnId);
+      if (!target || target.status === "Request Rejected") return prev;
+      const idx = stageOrder.indexOf(target.status);
+      if (idx < 0 || idx >= stageOrder.length - 1) return prev;
+      const nextStatus = stageOrder[idx + 1];
+
+      const actorMap: Record<ReturnStatus, string> = {
+        "Pickup Requested": target.customerName,
+        "Partner Assigned": target.assignedPartnerName || "Dispatch Engine",
+        "Pickup Confirmed": target.assignedPartnerName || "Courier Executive",
+        "Device Collected": target.assignedPartnerName || "Courier Executive",
+        "In Transit": target.assignedPartnerName || "Courier Transit",
+        "Received at Collection Centre": target.assignedCollectionCentre,
+        "Under Inspection": target.manufacturerName,
+        "Refurbishment / Recycling":
+          target.assignedRecyclerName || "Authorized Recycling Partner",
+        Completed:
+          target.assignedRecyclerName || "Authorized Recycling Partner",
+        "Request Rejected": "Platform",
+      };
+
+      const noteMap: Record<ReturnStatus, string> = {
+        "Pickup Requested": "Return order created.",
+        "Partner Assigned": `Assigned ${target.assignedPartnerName || "courier"} for ${target.pickupDate} (${target.pickupWindow}).`,
+        "Pickup Confirmed": "Courier executive is out for doorstep pickup.",
+        "Device Collected": `Doorstep QR/PIN verified and device sealed in ESD pouch at ${target.pickupAddress}.`,
+        "In Transit": `Shipment departed local hub en route to ${target.assignedCollectionCentre}.`,
+        "Received at Collection Centre": `Package scanned in at ${target.assignedCollectionCentre}.`,
+        "Under Inspection": "Hardware diagnostics and component check underway on QA bench.",
+        "Refurbishment / Recycling": `Routed to ${target.assignedRecyclerName || "certified facility"} for recovery.`,
+        Completed: `Processing completed. Certificate CERT-${target.id} issued & ${target.estimatedRewardPoints} pts credited.`,
+        "Request Rejected": "Cancelled.",
+      };
+
+      const isCompleted = nextStatus === "Completed";
+      const pointsToCredit =
+        isCompleted && !target.pointsCredited ? target.estimatedRewardPoints : 0;
+
+      const updatedReturns = prev.returns.map((r) =>
+        r.id === returnId
+          ? {
+              ...r,
+              status: nextStatus,
+              qrVerifiedByCourier:
+                nextStatus === "Device Collected" ? true : r.qrVerifiedByCourier,
+              processingOutcome: isCompleted
+                ? ("Refurbished" as ProcessingOutcome)
+                : r.processingOutcome,
+              certificateId: isCompleted
+                ? r.certificateId || `CERT-${r.id}`
+                : r.certificateId,
+              awardedPoints:
+                pointsToCredit > 0 ? pointsToCredit : r.awardedPoints,
+              pointsCredited: isCompleted ? true : r.pointsCredited,
+              timeline: [
+                ...r.timeline,
+                {
+                  timestamp: ts,
+                  stage: nextStatus,
+                  actor: actorMap[nextStatus],
+                  note: noteMap[nextStatus],
+                },
+              ],
+            }
+          : r
+      );
+
+      const updatedCustomers =
+        pointsToCredit > 0
+          ? prev.customers.map((c) =>
+              c.id === target.customerId
+                ? { ...c, rewardPoints: c.rewardPoints + pointsToCredit }
+                : c
+            )
+          : prev.customers;
+
+      const updatedTransactions =
+        pointsToCredit > 0
+          ? [
+              {
+                id: `rtx-${Date.now()}`,
+                customerId: target.customerId,
+                title: `Verified Return Credit — ${target.brand} ${target.model}`,
+                pointsDelta: pointsToCredit,
+                createdAt: new Date().toISOString().slice(0, 10),
+                referenceId: target.id,
+              },
+              ...prev.rewardTransactions,
+            ]
+          : prev.rewardTransactions;
+
+      return {
+        ...prev,
+        returns: updatedReturns,
+        customers: updatedCustomers,
+        rewardTransactions: updatedTransactions,
+      };
+    });
+  };
+
   const resetDemoData = () => {
     setState({
       customers: INITIAL_CUSTOMERS,
@@ -1020,6 +1137,7 @@ export function ReMobileProvider({ children }: { children: React.ReactNode }) {
         addRecycler,
         submitComplaint,
         resolveComplaint,
+        advanceReturnDemoStep,
         resetDemoData,
       }}
     >
